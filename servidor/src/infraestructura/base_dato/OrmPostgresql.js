@@ -8,10 +8,14 @@ export const ormPostgres = new Sequelize(
         port: 5432,
         dialect: "postgres",
         logging: console.log,
+        dialectOptions: {
+            connectionTimeoutMillis: 3000,
+            statement_timeout: 3000
+        },
         pool:{
             max:5,
             min:0,
-            acquire: 30000,
+            acquire: 5000,
             idle: 10000
         }
     } 

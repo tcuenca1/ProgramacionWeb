@@ -9,38 +9,18 @@ import { ormPostgres } from './infraestructura/base_dato/OrmPostgresql.js';
 import { sembrarUsuarioInicial } from './infraestructura/base_dato/seedPostgres.js';
 import { odmMongo } from './infraestructura/base_dato/OdmMongo.js';
 import { registrarLogAuditoria } from './infraestructura/util/logger.js';
-import swaggerUi from "swagger-ui-express";
-import YAML from "yaml";
-import { readFileSync } from "node:fs";
+// Comentar solo si no se usan en otra parte de app.js:
+// import swaggerUi from "swagger-ui-express";
+// import YAML from "yaml";
+// import { readFileSync } from "node:fs";
 import { obsolescenciaV1 } from './infraestructura/middleware/Obsolescencia.js';
+import { configurarSwagger } from './infraestructura/doc/Swagger.js';
+import { configurarHealthCheck } from './infraestructura/monitoreo/HealthCheck.js';
+import { middlewareMetricas, configurarMetricas } from './infraestructura/monitoreo/Metricas.js';
+import { limitarPeticiones, controlarVelocidad } from './infraestructura/middleware/ProteccionApi.js';
 
 const app = express();
-app.use(cors());
-app.use(express.json());
-
-// 1. Localizar el archivo OpenAPI
-const rutaContrato = new URL(
-    "./infraestructura/doc/openapi.yaml",
-    import.meta.url
-);
-// 2. Leer y convertir YAML a un objeto JavaScript
-const contrato = YAML.parse(
-    readFileSync(rutaContrato, "utf8")
-);
-// 3. Publicar el contrato en formato JSON
-app.get("/openapi.json", (req, res) => {
-    res.json(contrato);
-});
-// 4. Configurar Swagger UI
-app.use(
-    "/api-docs",
-    swaggerUi.serve,
-    swaggerUi.setup(null, {
-        swaggerOptions: {
-            url: "/openapi.json"
-        }
-    })
-);
+app.use(middlewareMetricas);
 
 app.use((req, res, next) => {
     req.requestId = randomUUID();
@@ -69,6 +49,34 @@ app.use((req, res, next) => {
     next();
 });
 
+app.use(cors());
+app.use(express.json());
+
+// Bloque anterior reemplazado por generacion dinamica (se conserva openapi.yaml como respaldo):
+// const rutaContrato = new URL(
+//     "./infraestructura/doc/openapi.yaml",
+//     import.meta.url
+// );
+// const contrato = YAML.parse(
+//     readFileSync(rutaContrato, "utf8")
+// );
+// app.get("/openapi.json", (req, res) => {
+//     res.json(contrato);
+// });
+// app.use(
+//     "/api-docs",
+//     swaggerUi.serve,
+//     swaggerUi.setup(null, {
+//         swaggerOptions: {
+//             url: "/openapi.json"
+//         }
+//     })
+// );
+
+configurarSwagger(app);
+configurarHealthCheck(app, ormPostgres);
+configurarMetricas(app);
+
 app.get('/', (req, res) => {
     res.json({ message: 'Bienvenido al servidor backend de ProgramacionWeb' });
 });
@@ -90,6 +98,33 @@ app.get('/6A/mensaje-no-bloqueante', async (req, res) => {
     });
 });
 
+/**
+ * @openapi
+ * /6A/usuario:
+ *   get:
+ *     deprecated: true
+ *     summary: Autenticar usuario (v1 obsoleto)
+ *     tags:
+ *       - Usuarios
+ *     parameters:
+ *       - name: usu
+ *         in: query
+ *         required: true
+ *         description: Nombre de usuario
+ *         schema:
+ *           type: string
+ *         example: estudiante
+ *       - name: cont
+ *         in: query
+ *         required: true
+ *         description: Contrasena del usuario
+ *         schema:
+ *           type: string
+ *           format: password
+ *     responses:
+ *       200:
+ *         description: Resultado de la autenticacion o error heredado
+ */
 app.get('/6A/usuario', obsolescenciaV1, (req, res) => {
     const usu = req.query.usu;
     const cont = req.query.cont;
@@ -97,18 +132,55 @@ app.get('/6A/usuario', obsolescenciaV1, (req, res) => {
     return contenedorUsuario.adap.autentica(req, res, dtoUsuario);
 });
 
-app.post('/6A/v2/usuario', (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const { nombre, contrasena } = req.body ?? {};
-    if (typeof nombre !== 'string' || !nombre.trim() ||
-        typeof contrasena !== 'string' || !contrasena) {
-        return res.status(400).json({
-            error: 'DATOS_INCORRECTOS',
-            mensaje: 'Debe ingresar las credenciales'
-        });
+/**
+ * @openapi
+ * /6A/v2/usuario:
+ *   post:
+ *     summary: Autenticar usuario V2
+ *     tags:
+ *       - Usuarios
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [nombre, contrasena]
+ *             properties:
+ *               nombre:
+ *                 type: string
+ *                 example: estudiante
+ *               contrasena:
+ *                 type: string
+ *                 format: password
+ *     responses:
+ *       200:
+ *         description: Usuario autenticado
+ *       400:
+ *         description: Datos incorrectos
+ *       403:
+ *         description: Credenciales invalidas
+ *       429:
+ *         description: Demasiadas peticiones
+ *       500:
+ *         description: Error interno
+ */
+app.post('/6A/v2/usuario', limitarPeticiones, controlarVelocidad, async (req, res, next) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        const { nombre, contrasena } = req.body ?? {};
+        if (typeof nombre !== 'string' || !nombre.trim() ||
+            typeof contrasena !== 'string' || !contrasena) {
+            return res.status(400).json({
+                error: 'DATOS_INCORRECTOS',
+                mensaje: 'Debe ingresar las credenciales'
+            });
+        }
+        const dtoUsuario = new DtoUsuario(nombre, contrasena, false, 'Machala', '099854213');
+        return await contenedorUsuario.adap.autenticaV2(req, res, dtoUsuario);
+    } catch (error) {
+        next(error);
     }
-    const dtoUsuario = new DtoUsuario(nombre, contrasena, false, 'Machala', '099854213');
-    return contenedorUsuario.adap.autenticaV2(req, res, dtoUsuario);
 });
 
 app.get('/6A/orm/usuarios', async (req, res) => {
@@ -146,6 +218,17 @@ app.get('/6A/usuario-binario', async (req, res) => {
     res.json({
         mensaje: "Serialización y Deserialización Binaria con V8 exitosa",
         ...resultadoBinario
+    });
+});
+
+app.use((err, req, res, next) => {
+    console.error('Error no controlado:', err.message);
+    if (res.headersSent) {
+        return next(err);
+    }
+    res.status(err.status || 500).json({
+        error: 'ERROR_INTERNO',
+        mensaje: 'No se pudo procesar la solicitud'
     });
 });
 
