@@ -168,16 +168,15 @@ app.get('/6A/usuario', obsolescenciaV1, (req, res) => {
 app.post('/6A/v2/usuario', limitarPeticiones, controlarVelocidad, async (req, res, next) => {
     try {
         res.setHeader('Cache-Control', 'no-store');
-        const { nombre, contrasena } = req.body ?? {};
-        if (typeof nombre !== 'string' || !nombre.trim() ||
-            typeof contrasena !== 'string' || !contrasena) {
-            return res.status(400).json({
-                error: 'DATOS_INCORRECTOS',
-                mensaje: 'Debe ingresar las credenciales'
-            });
-        }
-        const dtoUsuario = new DtoUsuario(nombre, contrasena, false, 'Machala', '099854213');
-        return await contenedorUsuario.adap.autenticaV2(req, res, dtoUsuario);
+        return await contenedorUsuario.adap.autenticaV2(req, res);
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.post('/6A/usuario/validar', async (req, res, next) => {
+    try {
+        return await contenedorUsuario.adap.validarEsquema(req, res);
     } catch (error) {
         next(error);
     }
