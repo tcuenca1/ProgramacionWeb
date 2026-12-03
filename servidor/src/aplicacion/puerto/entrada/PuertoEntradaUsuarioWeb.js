@@ -14,4 +14,8 @@ export class PuertoEntradaUsuarioWeb {
     actualizar() {
         throw new Error("Debes implementar actualizar");
     }
+
+    actualizarPerfil() {
+        throw new Error("Debes implementar actualizarPerfil");
+    }
 }

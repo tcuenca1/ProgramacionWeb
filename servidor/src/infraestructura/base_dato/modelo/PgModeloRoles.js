@@ -24,6 +24,10 @@ const columnasUsuario = {
     },
     telefono: {
         type: DataTypes.STRING
+    },
+    correo: {
+        type: DataTypes.STRING(150),
+        allowNull: true
     }
 };
 

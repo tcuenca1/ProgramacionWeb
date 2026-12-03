@@ -1,17 +1,44 @@
 export class DtoUsuario {
-    constructor(nombre, contrasena, valido, ciudad, telefono, tipo, nivelAcceso = null, departamento = null, turno = null, codigoEmpleado = null, motivoVisita = null, fechaExpiracion = null) {
+    constructor(nombre, contrasena, valido, ciudad, telefono, tipo, nivelAcceso = null, departamento = null, turno = null, codigoEmpleado = null, motivoVisita = null, fechaExpiracion = null, correo = null, UUID = null) {
+        this.UUID = UUID;
+        this.id = null;
         this.nombre = nombre;
         this.contrasena = contrasena;
         this.valido = valido;
         this.ciudad = ciudad;
         this.telefono = telefono;
         this.tipo = tipo;
+        this.correo = correo;
         this.nivelAcceso = nivelAcceso;
         this.departamento = departamento;
         this.turno = turno;
         this.codigoEmpleado = codigoEmpleado;
         this.motivoVisita = motivoVisita;
         this.fechaExpiracion = fechaExpiracion;
+    }
+
+    getUUID() {
+        return this.UUID;
+    }
+
+    setUUID(UUID) {
+        this.UUID = UUID;
+    }
+
+    getId() {
+        return this.id;
+    }
+
+    setId(id) {
+        this.id = id;
+    }
+
+    getCorreo() {
+        return this.correo;
+    }
+
+    setCorreo(correo) {
+        this.correo = correo;
     }
 
     getNombre() {

@@ -11,7 +11,37 @@ const opciones = {
             version: "1.0.0",
             description: "API de gestion de usuarios"
         },
-        servers: [{ url: "/" }]
+        servers: [{ url: "/" }],
+        components: {
+            securitySchemes: {
+                bearerAuth: {
+                    type: "http",
+                    scheme: "bearer",
+                    bearerFormat: "JWT"
+                }
+            },
+            schemas: {
+                ActualizarUsuario: {
+                    type: "object",
+                    additionalProperties: false,
+                    required: ["nombre", "correo"],
+                    properties: {
+                        nombre: {
+                            type: "string",
+                            minLength: 3,
+                            maxLength: 100,
+                            example: "juan"
+                        },
+                        correo: {
+                            type: "string",
+                            format: "email",
+                            maxLength: 150,
+                            example: "juan@utmachala.edu.ec"
+                        }
+                    }
+                }
+            }
+        }
     },
     apis: [
         fileURLToPath(new URL("../../app.js", import.meta.url)),

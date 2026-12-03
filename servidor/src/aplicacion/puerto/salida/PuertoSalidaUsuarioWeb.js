@@ -14,4 +14,8 @@ export class PuertoSalidaUsuarioWeb {
     actualizarUsuario(id, usuario) {
         throw new Error("Debes implementar actualizarUsuario");
     }
+
+    actualizarPerfilUsuario(id, dtoPerfil) {
+        throw new Error("Debes implementar actualizarPerfilUsuario");
+    }
 }

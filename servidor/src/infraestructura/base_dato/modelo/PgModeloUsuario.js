@@ -26,6 +26,10 @@ export const usuarioModelo = ormPostgres.define(
         telefono: {
             type: DataTypes.STRING
         },
+        correo: {
+            type: DataTypes.STRING(150),
+            allowNull: true
+        },
     },
     {
         tableName:"usuario",

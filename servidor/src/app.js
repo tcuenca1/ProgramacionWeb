@@ -3,6 +3,8 @@ import cors from 'cors';
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { DtoUsuario } from './aplicacion/dto/DtoUsuario.js';
+import { CasoUso_Mensaje } from './aplicacion/caso_uso/CasoUso_Mensaje.js';
+import { AdapEntrada_PeticionWeb } from './infraestructura/adaptadores/entrada/AdapEntrada_PeticionWeb.js';
 import { AdapSalida_SerializacionBinaria } from './infraestructura/adaptadores/salida/AdapSalida_SerializacionBinaria.js';
 import { contenedorUsuario, contenedorUsuarioOdm } from './contenedor/ContenedorUsuario.js';
 import { ormPostgres } from './infraestructura/base_dato/OrmPostgresql.js';
@@ -18,8 +20,11 @@ import { configurarSwagger } from './infraestructura/doc/Swagger.js';
 import { configurarHealthCheck } from './infraestructura/monitoreo/HealthCheck.js';
 import { middlewareMetricas, configurarMetricas } from './infraestructura/monitoreo/Metricas.js';
 import { limitarPeticiones, controlarVelocidad } from './infraestructura/middleware/ProteccionApi.js';
+import { requerirTokenBearer } from './infraestructura/middleware/AutenticacionBearer.js';
 
 const app = express();
+const msj = new CasoUso_Mensaje();
+const adapEntrada = new AdapEntrada_PeticionWeb(msj);
 app.use(middlewareMetricas);
 
 app.use((req, res, next) => {
@@ -85,6 +90,10 @@ app.get('/api/hola', (req, res) => {
     res.json({ message: 'Hola desde el servidor con Docker' });
 });
 
+app.get('/6A/mensaje', (req, res) => {
+    adapEntrada.leerMensaje(req, res);
+});
+
 app.get('/6A/mensaje-bloqueante', (req, res) => {
     let c = Date.now();
     while (Date.now() - c < 10000) {}
@@ -129,6 +138,7 @@ app.get('/6A/usuario', obsolescenciaV1, (req, res) => {
     const usu = req.query.usu;
     const cont = req.query.cont;
     const dtoUsuario = new DtoUsuario(usu, cont, false, 'Machala', '099854213');
+    dtoUsuario.setUUID(req.requestId);
     return contenedorUsuario.adap.autentica(req, res, dtoUsuario);
 });
 
@@ -145,19 +155,23 @@ app.get('/6A/usuario', obsolescenciaV1, (req, res) => {
  *         application/json:
  *           schema:
  *             type: object
+ *             additionalProperties: false
  *             required: [nombre, contrasena]
  *             properties:
  *               nombre:
  *                 type: string
- *                 example: estudiante
+ *                 minLength: 3
+ *                 maxLength: 100
+ *                 example: juan
  *               contrasena:
  *                 type: string
  *                 format: password
+ *                 example: perez1
  *     responses:
  *       200:
- *         description: Usuario autenticado
+ *         description: Usuario autenticado (incluye token Bearer)
  *       400:
- *         description: Datos incorrectos
+ *         description: Datos incorrectos o campos extra no permitidos
  *       403:
  *         description: Credenciales invalidas
  *       429:
@@ -169,6 +183,49 @@ app.post('/6A/v2/usuario', limitarPeticiones, controlarVelocidad, async (req, re
     try {
         res.setHeader('Cache-Control', 'no-store');
         return await contenedorUsuario.adap.autenticaV2(req, res);
+    } catch (error) {
+        next(error);
+    }
+});
+
+/**
+ * @openapi
+ * /usuarios/perfil:
+ *   put:
+ *     summary: Actualizar perfil de usuario autenticado (Esquema estricto + DTO inmutable + Persistencia restringida)
+ *     tags:
+ *       - Usuarios
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/ActualizarUsuario'
+ *     responses:
+ *       200:
+ *         description: Perfil actualizado correctamente
+ *       400:
+ *         description: Datos invalidos, campo obligatorio faltante o atributo extra inyectado (asignacion masiva bloqueada)
+ *       401:
+ *         description: Token Bearer ausente o invalido
+ *       404:
+ *         description: Usuario no encontrado
+ *       500:
+ *         description: Error interno
+ */
+app.put('/usuarios/perfil', requerirTokenBearer, async (req, res, next) => {
+    try {
+        return await contenedorUsuario.adap.actualizarPerfil(req, res);
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.put('/6A/v2/usuarios/perfil', requerirTokenBearer, async (req, res, next) => {
+    try {
+        return await contenedorUsuario.adap.actualizarPerfil(req, res);
     } catch (error) {
         next(error);
     }

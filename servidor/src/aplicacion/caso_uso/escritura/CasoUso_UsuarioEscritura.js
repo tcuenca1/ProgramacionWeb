@@ -47,4 +47,9 @@ export class CasoUso_UsuarioEscritura {
         const actualizado = await this.adaptadorSalida.actualizarUsuario(id, datos);
         return actualizado ? usuarioARespuesta(actualizado) : null;
     }
+
+    async actualizarPerfil(id, dtoPerfil) {
+        const actualizado = await this.adaptadorSalida.actualizarPerfilUsuario(id, dtoPerfil);
+        return actualizado ? usuarioARespuesta(actualizado) : null;
+    }
 }

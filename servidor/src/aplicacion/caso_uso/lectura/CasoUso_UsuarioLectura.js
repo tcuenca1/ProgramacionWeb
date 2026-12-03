@@ -9,6 +9,11 @@ export class CasoUso_UsuarioLectura {
   }
 
   async validarUsuario(dto) {
+    console.log(JSON.stringify({
+      evento: "CASO DE USO LECTURA USUARIO",
+      idProceso: typeof dto.getUUID === "function" ? dto.getUUID() : null
+    }));
+
     const resultado = await this.adaptadorSalida.leerUsuario(dto);
 
     if (resultado && typeof resultado.validarUsuario === "function") {

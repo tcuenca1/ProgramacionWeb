@@ -5,12 +5,17 @@ import {accesoModelo} from "../../base_dato/modelo/PgModeloAcceso.js"
 import {pgModelosPorTipo} from "../../base_dato/modelo/PgModeloRoles.js"
 import {outboxModelo} from "../../base_dato/modelo/PgModeloOutBox.js"
 import {registrarLogAuditoria} from "../../util/logger.js"
+import {MapeoUsuario} from "../../mapeo/MapeoUsuario.js"
 import {Transaction} from "sequelize";
 
 export class AdapSalida_PosgresqlOrm extends PuertoSalidaUsuarioWeb{
     async leerUsuario(dto){
+        console.log(JSON.stringify({
+            evento: "ADAPTADOR SALIDA DE POSTGRES LEER",
+            idProceso: typeof dto.getUUID === "function" ? dto.getUUID() : null
+        }));
         dto.setValido(false);
-        const valido = await usuarioModelo.sequelize.transaction({
+        const resultadoAuth = await usuarioModelo.sequelize.transaction({
             isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
         }, async (t) => {
             const resultado = await usuarioModelo.findOne({
@@ -23,7 +28,7 @@ export class AdapSalida_PosgresqlOrm extends PuertoSalidaUsuarioWeb{
                 lock: t.LOCK.UPDATE,
                 logging: false
             });
-            if (!resultado) return false;
+            if (!resultado) return { valido: false, id: null };
             const acceso = await accesoModelo.create({
                 fecha: new Date(),
                 dispositivo: "chrome",
@@ -34,9 +39,12 @@ export class AdapSalida_PosgresqlOrm extends PuertoSalidaUsuarioWeb{
                 playload: { acceso_id: acceso.id, usuario_id: resultado.id },
                 publicado: false
             }, { transaction: t });
-            return true;
+            return { valido: true, id: resultado.id };
         });
-        dto.setValido(valido);
+        dto.setValido(resultadoAuth.valido);
+        if (resultadoAuth.id !== null && typeof dto.setId === "function") {
+            dto.setId(resultadoAuth.id);
+        }
         return dto;
     }
 
@@ -90,5 +98,31 @@ export class AdapSalida_PosgresqlOrm extends PuertoSalidaUsuarioWeb{
         }).catch(e => console.error(e));
 
         return Usuario.crearUsuarioDominio(await this.filaCompleta(await usuarioModelo.findByPk(id)));
+    }
+
+    async actualizarPerfilUsuario(id, dtoPerfil){
+        registrarLogAuditoria({ evento: "ACTUALIZAR_PERFIL_USUARIO", id });
+        const existente = await usuarioModelo.findByPk(id);
+        if (existente == null) return null;
+
+        // Defensa en profundidad:
+        // Escudo 2 (Mapper a Persistencia) + Escudo 1 (fields restringidos en Sequelize dentro de transaccion)
+        const datosPersistencia = MapeoUsuario.aPersistenciaPerfil(dtoPerfil);
+        await usuarioModelo.sequelize.transaction(async (t) => {
+            await usuarioModelo.update(datosPersistencia, {
+                where: { id },
+                fields: ["nombre", "correo"],
+                transaction: t
+            });
+
+            await outboxModelo.create({
+                tipo: "PERFIL_ACTUALIZADO_AUDITORIA",
+                playload: { id, campos: ["nombre", "correo"] },
+                publicado: false
+            }, { transaction: t });
+        });
+
+        const actualizado = await usuarioModelo.findByPk(id);
+        return Usuario.crearUsuarioDominio(actualizado.get({ plain: true }));
     }
 }

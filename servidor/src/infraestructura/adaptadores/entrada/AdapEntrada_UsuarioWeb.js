@@ -1,9 +1,13 @@
 import { PuertoEntradaUsuarioWeb } from "../../../aplicacion/puerto/entrada/PuertoEntradaUsuarioWeb.js";
 import { DtoUsuario } from "../../../aplicacion/dto/DtoUsuario.js";
-import { DtoRespuestaUsuarioV2 } from "../../../aplicacion/dto/DtoRespuestaUsuarioV2.js";
-import { EsquemaUsuario, EsquemaAutenticacionUsuario, EsquemaCrearUsuario } from "../../validacion/esquemaUsuario.js";
-
-//indicaciones futuras: antes de llamar al caso de uso y al metodo validar, hay que incluir el const mapUsuario = new MapeoUsuario(); const empa = mapUsuario.empaquetaDTO(usuarioModelo, contrasena)
+import {
+    EsquemaUsuario,
+    EsquemaActualizarPerfilUsuario,
+    EsquemaAutenticacionUsuario,
+    EsquemaCrearUsuario
+} from "../../validacion/esquemaUsuario.js";
+import { MapeoUsuario } from "../../mapeo/MapeoUsuario.js";
+import { generarTokenBearer } from "../../middleware/AutenticacionBearer.js";
 
 export class AdapEntrada_UsuarioWeb extends PuertoEntradaUsuarioWeb {
     constructor(casoUso, casoUsoEscritura = null) {
@@ -16,7 +20,7 @@ export class AdapEntrada_UsuarioWeb extends PuertoEntradaUsuarioWeb {
         return new DtoUsuario(
             body.nombre, body.contrasena, false, body.ciudad, body.telefono, body.tipo,
             body.nivelAcceso, body.departamento, body.turno, body.codigoEmpleado,
-            body.motivoVisita, body.fechaExpiracion
+            body.motivoVisita, body.fechaExpiracion, body.correo ?? null
         );
     }
 
@@ -27,7 +31,8 @@ export class AdapEntrada_UsuarioWeb extends PuertoEntradaUsuarioWeb {
                 idProceso: req.requestId
             }));
             const dtoUsuario = dto ?? new DtoUsuario(
-                req.query.usu, req.query.cont, false, req.query.ciudad ?? 'Machala', req.query.tel ?? '099854213'
+                req.query.usu, req.query.cont, false, req.query.ciudad ?? 'Machala', req.query.tel ?? '099854213',
+                null, null, null, null, null, null, null, null, req.requestId
             );
             const resultado = await this.casoUso.validarUsuario(dtoUsuario);
             return res.status(200).json({
@@ -57,16 +62,68 @@ export class AdapEntrada_UsuarioWeb extends PuertoEntradaUsuarioWeb {
                     }))
                 });
             }
-            const dtoUsuario = dto ?? new DtoUsuario(
-                valida.data.nombre, valida.data.contrasena, false, 'Machala', '099854213'
-            );
-            const resultado = await this.casoUso.validarUsuario(dtoUsuario);
-            const respuesta = new DtoRespuestaUsuarioV2(resultado);
+            // Mapeo explicito desde valida.data (nunca desde req.body) antes de invocar el caso de uso
+            const mapUsuario = new MapeoUsuario();
+            const empa = dto ?? mapUsuario.empaquetaDTO(valida.data.nombre, valida.data.contrasena, req.requestId);
+            const resultado = await this.casoUso.validarUsuario(empa);
+            const token = resultado.getValido()
+                ? generarTokenBearer({ id: resultado.getId(), nombre: resultado.getNombre() })
+                : null;
+            const respuesta = mapUsuario.empaquetaDTORespuesta(resultado, token);
             return res.status(resultado.getValido() ? 200 : 403).json(respuesta);
         } catch (e) {
             return res.status(500).json({
                 error: "ERROR_INTERNO",
                 mensaje: "No se pudo procesar la solicitud"
+            });
+        }
+    }
+
+    async actualizarPerfil(req, res) {
+        try {
+            console.log(JSON.stringify({
+                evento: "ADAPTADOR ENTRADA ACTUALIZAR PERFIL",
+                idProceso: req.requestId
+            }));
+            // Shield 3: Escaneo estricto con Zod (z.strictObject rechaza campos extra)
+            const valida = EsquemaActualizarPerfilUsuario.safeParse(req.body);
+            if (!valida.success) {
+                return res.status(400).json({
+                    error: "DATOS_INCORRECTOS",
+                    mensaje: "Los parámetros para actualizar perfil no cumplen la validación",
+                    detalles: valida.error.issues.map((issue) => ({
+                        campo: issue.path.join(".") || "cuerpo",
+                        mensaje: issue.message
+                    }))
+                });
+            }
+
+            // Shield 2: Mapper de Entrada -> DTO inmutable (Object.freeze) desde valida.data
+            const mapUsuario = new MapeoUsuario();
+            const dtoPerfil = mapUsuario.aDtoActualizarPerfil(valida.data);
+
+            // Nucleo hexagonal: Caso de Uso -> Puerto de Salida -> Adaptador ORM (Shield 1: fields)
+            const actualizado = await this.casoUsoEscritura.actualizarPerfil(
+                req.usuarioAutenticado.id,
+                dtoPerfil
+            );
+            if (!actualizado) {
+                return res.status(404).json({
+                    error: "NO_ENCONTRADO",
+                    mensaje: "Usuario no encontrado"
+                });
+            }
+
+            // Mapper de Respuesta: excluye contrasena y atributos internos sensibles
+            const respuesta = mapUsuario.aRespuestaPerfil(actualizado);
+            return res.status(200).json({
+                mensaje: "Perfil actualizado correctamente",
+                usuario: respuesta
+            });
+        } catch (error) {
+            return res.status(500).json({
+                error: "ERROR_INTERNO",
+                mensaje: "No se pudo actualizar el perfil"
             });
         }
     }

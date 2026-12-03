@@ -4,7 +4,7 @@ export class DtoUsuario2 {
         this.contrasena = contrasena;
         this.mensaje = "";
     }
-    setMensaje(){
+    setMensaje(msj){
         this.mensaje = msj;
     }
 }

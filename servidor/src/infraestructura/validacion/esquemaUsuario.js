@@ -12,6 +12,8 @@ export const EsquemaUsuario = z.strictObject({
         .pipe(z.email("El correo electrónico no es válido"))
 });
 
+export const EsquemaActualizarPerfilUsuario = EsquemaUsuario;
+
 export const EsquemaAutenticacionUsuario = z.strictObject({
     nombre: z.string({ error: "El nombre es obligatorio y debe ser texto" })
         .trim()
@@ -31,9 +33,14 @@ export const EsquemaCrearUsuario = z.strictObject({
     contrasena: z.string({ error: "La contraseña es obligatoria y debe ser texto" })
         .min(4, "La contraseña debe tener al menos 4 caracteres")
         .max(100, "La contraseña es demasiado larga"),
+    correo: z.string()
+        .trim()
+        .max(150, "El correo es demasiado largo")
+        .pipe(z.email("El correo electrónico no es válido"))
+        .optional(),
     ciudad: z.string().trim().min(2).max(100).optional(),
     telefono: z.string().trim().min(7).max(20).optional(),
-    tipo: z.enum(["administrador", "personal", "invitado"]).optional(),
+    tipo: z.enum(["Administrador", "Personal", "Invitado"]),
     nivelAcceso: z.union([z.string(), z.number()]).nullable().optional(),
     departamento: z.string().trim().max(100).nullable().optional(),
     turno: z.string().trim().max(50).nullable().optional(),

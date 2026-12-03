@@ -4,7 +4,8 @@ CREATE TABLE IF NOT EXISTS usuario (
     contrasena VARCHAR(100) NOT NULL,
     tipo VARCHAR(100) NOT NULL,
     ciudad VARCHAR(100),
-    telefono VARCHAR(50)
+    telefono VARCHAR(50),
+    correo VARCHAR(150)
 );
 
 CREATE TABLE IF NOT EXISTS acceso (

@@ -30,6 +30,9 @@ export class Usuario {
         if (datos.id !== undefined && datos.id !== null) {
             obj.id = String(datos.id);
         }
+        if (datos.correo !== undefined) {
+            obj.correo = datos.correo;
+        }
         return obj;
     }
 }

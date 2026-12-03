@@ -6,7 +6,8 @@ const usuarioEsquema = new Schema(
         nombre: { type: String, required: true },
         contrasena: { type: String, required: true },
         ciudad: { type: String },
-        telefono: { type: String }
+        telefono: { type: String },
+        correo: { type: String }
     },
     {
         collection: "usuario",
