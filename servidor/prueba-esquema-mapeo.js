@@ -138,6 +138,15 @@ async function ejecutarMatrizDePruebasHttp(urlBase, tokenBearer) {
                 "Content-Type": "application/json"
             },
             body: { nombre: "juan", correo: "juan@utmachala.edu.ec" }
+        },
+        {
+            nombre: "6) Token Bearer invalido / manipulado",
+            esperado: 401,
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer token.invalido.firmamanipulada"
+            },
+            body: { nombre: "juan", correo: "juan@utmachala.edu.ec" }
         }
     ];
 
@@ -148,12 +157,12 @@ async function ejecutarMatrizDePruebasHttp(urlBase, tokenBearer) {
             body: JSON.stringify(caso.body)
         });
         const data = await res.json();
-        console.log({
+        console.dir({
             prueba: caso.nombre,
             esperado: caso.esperado,
             obtenido: res.status,
             respuesta: data
-        });
+        }, { depth: null });
         assert.equal(res.status, caso.esperado, `Fallo en ${caso.nombre}`);
         if (caso.esperado === 200) {
             assert.equal("contrasena" in data.usuario, false);
@@ -167,8 +176,10 @@ async function ejecutarMatrizDePruebasHttp(urlBase, tokenBearer) {
     const openApi = await resOpenApi.json();
     assert.equal(openApi.components.schemas.ActualizarUsuario.additionalProperties, false);
     assert.deepEqual(openApi.components.schemas.ActualizarUsuario.required, ["nombre", "correo"]);
+    assert.equal(openApi.components.securitySchemes.bearerAuth.scheme, "bearer");
     assert.ok(openApi.paths["/usuarios/perfil"]?.put);
-    console.log("  [OK] Contrato /openapi.json expone ActualizarUsuario con additionalProperties: false y PUT /usuarios/perfil");
+    assert.deepEqual(openApi.paths["/usuarios/perfil"].put.security, [{ bearerAuth: [] }]);
+    console.log("  [OK] Contrato /openapi.json expone ActualizarUsuario (additionalProperties: false), bearerAuth y PUT /usuarios/perfil");
 }
 
 async function ejecutarConServidorLocalMock() {

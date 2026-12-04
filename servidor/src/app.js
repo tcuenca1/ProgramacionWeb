@@ -217,6 +217,7 @@ app.post('/6A/v2/usuario', limitarPeticiones, controlarVelocidad, async (req, re
  */
 app.put('/usuarios/perfil', requerirTokenBearer, async (req, res, next) => {
     try {
+        res.setHeader('Cache-Control', 'no-store');
         return await contenedorUsuario.adap.actualizarPerfil(req, res);
     } catch (error) {
         next(error);
@@ -225,6 +226,7 @@ app.put('/usuarios/perfil', requerirTokenBearer, async (req, res, next) => {
 
 app.put('/6A/v2/usuarios/perfil', requerirTokenBearer, async (req, res, next) => {
     try {
+        res.setHeader('Cache-Control', 'no-store');
         return await contenedorUsuario.adap.actualizarPerfil(req, res);
     } catch (error) {
         next(error);
